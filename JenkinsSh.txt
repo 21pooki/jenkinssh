@@ -1,0 +1,144 @@
+!/bin/bash
+
+# Variables
+PROJECT_NAME="vprofile"
+BUILD_ID=${BUILD_NUMBER}
+TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+WAR_NAME="${PROJECT_NAME}-${BUILD_ID}-${TIMESTAMP}.war"
+SOURCE_WAR="target/*.war"
+VERSION_DIR="versions"
+
+# Create versions directory if not exists
+mkdir -p $VERSION_DIR
+
+# Copy and rename the WAR file
+cp $SOURCE_WAR $VERSION_DIR/$WAR_NAME
+
+echo "✅ Build completed successfully."
+echo "WAR file stored as: $VERSION_DIR/$WAR_NAME"
+
+
+
+
+---------------------------------------------------------
+
+
+Environment
+Configure settings and variables that define the context in which your build runs, like credentials, paths, and global parameters.
+
+Delete workspace before build starts
+
+Use secret text(s) or file(s)
+?
+Bindings
+Username and password (separated)
+?
+
+Username Variable
+?
+DOCKER_USERNAME
+Password Variable
+?
+DOCKER_PASS
+Credentials
+?
+ Specific credentials  Parameter expression
+
+21deepak/****** (doc)
+Add
+
+
+
+#!/bin/bash
+set -e
+
+# ========= CONFIGURABLE VARIABLES =========
+IMAGE_NAME="21deepak/backend-app"   # Change this
+CONTAINER_NAME="backend-container"
+PORT=9090                                        # Change based on your app
+# Jenkins provides BUILD_NUMBER automatically
+BUILD_TAG=${BUILD_NUMBER}
+GIT_COMMIT=$(git rev-parse --short HEAD)
+TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+
+# ========= DOCKER BUILD =========
+echo "🔧 Building Docker image..."
+docker build -t ${IMAGE_NAME}:${BUILD_TAG} .
+
+# Tag with additional tags for tracking
+docker tag ${IMAGE_NAME}:${BUILD_TAG} ${IMAGE_NAME}:latest
+docker tag ${IMAGE_NAME}:${BUILD_TAG} ${IMAGE_NAME}:${GIT_COMMIT}
+docker tag ${IMAGE_NAME}:${BUILD_TAG} ${IMAGE_NAME}:${TIMESTAMP}
+
+# ========= RUN CONTAINER (TEST PHASE) =========
+echo "🚀 Running container for test..."
+docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
+docker run -d --name ${CONTAINER_NAME} -p ${PORT}:${PORT} ${IMAGE_NAME}:${BUILD_TAG}
+
+# Give container a few seconds to start
+sleep 5
+
+# Optional health check (modify endpoint as needed)
+echo "🩺 Checking application health..."
+if curl -f http://localhost:${PORT}/health >/dev/null 2>&1; then
+  echo "✅ Application is healthy!"
+else
+  echo "⚠️ Health check failed (continuing build)"
+fi
+
+# Stop test container
+docker stop ${CONTAINER_NAME}
+
+# ========= PUSH TO DOCKER HUB =========
+echo "🔐 Logging into Docker Hub..."
+echo "${DOCKER_PASS}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
+
+echo "📦 Pushing Docker images to Docker Hub..."
+docker push ${IMAGE_NAME}:${BUILD_TAG}
+docker push ${IMAGE_NAME}:latest
+docker push ${IMAGE_NAME}:${GIT_COMMIT}
+docker push ${IMAGE_NAME}:${TIMESTAMP}
+
+echo "✅ Successfully pushed all tags to Docker Hub!"
+echo "🏷️ Tags pushed:"
+echo " - ${IMAGE_NAME}:${BUILD_TAG}"
+echo " - ${IMAGE_NAME}:latest"
+echo " - ${IMAGE_NAME}:${GIT_COMMIT}"
+echo " - ${IMAGE_NAME}:${TIMESTAMP}"
+
+
+
+
+
+----------------------------------------------------------
+
+
+clean package jacoco:report
+
+#!/bin/bash
+set -e
+
+PROJECT_NAME="vprofile"
+RELEASE_VERSION=${RELEASE_VERSION:-"1.0.0"}
+BUILD_ID=${BUILD_NUMBER:-"local"}
+VERSION_DIR="$WORKSPACE/releases"
+
+mkdir -p "$VERSION_DIR"
+
+WAR_FILE=$(find "$WORKSPACE/target" -maxdepth 1 -name "*.war" | head -n 1)
+
+if [ -z "$WAR_FILE" ]; then
+  echo "❌ No WAR file found in target directory!"
+  exit 1
+fi
+
+FINAL_WAR_NAME="${PROJECT_NAME}-${RELEASE_VERSION}-${BUILD_ID}.war"
+cp "$WAR_FILE" "$VERSION_DIR/$FINAL_WAR_NAME"
+echo "✅ WAR stored as: $VERSION_DIR/$FINAL_WAR_NAME"
+
+
+
+releases/*.war,  target/site/jacoco/**
+---------------------------------------------------
+
+
